@@ -9,6 +9,10 @@ import { useDialogs } from "@/context/DialogsContext";
 import { deleteCollection } from "@/utils/api";
 import { showDialog } from "@/components/CustomDialog";
 import AddEditCollection from "./AddEditCollection";
+import {
+  ExportCollectionDialog,
+  ImportCollectionDialog,
+} from "./CollectionTransferDialogs";
 import { toast } from "react-toastify";
 import { getSocket } from "@/utils/socket";
 import { useDatabaseContext } from "@/context/DatabaseContext";
@@ -35,6 +39,7 @@ function DocumentsBox() {
     setTotalCollectionsCount,
     setSelectedCollection,
     loadCollectionDocuments,
+    loadCollections,
     error,
   } = useDatabaseContext();
 
@@ -94,6 +99,43 @@ function DocumentsBox() {
                   setSelectedCollection((prev) =>
                     prev && prev.name === oldName ? { ...prev, name: newName } : prev
                   );
+                },
+              },
+            });
+          },
+        },
+        {
+          label: "Export Collection",
+          icon: <RefreshCw size={18} />,
+          onClick: () => {
+            showDialog({
+              content: ExportCollectionDialog,
+              params: {
+                activeProject,
+                collection: selectedCollection,
+                toast,
+              },
+            });
+          },
+        },
+        {
+          label: "Import Collection",
+          icon: <Plus size={18} />,
+          onClick: () => {
+            showDialog({
+              content: ImportCollectionDialog,
+              params: {
+                activeProject,
+                collection: selectedCollection,
+                toast,
+                onImported: () => {
+                  setSelectedDocument(null);
+                  setDocumentsPage(1);
+                  loadCollectionDocuments({
+                    projectCode: activeProject.code,
+                    page: 1,
+                  });
+                  loadCollections({ projectCode: activeProject.code, page: 1 });
                 },
               },
             });

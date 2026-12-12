@@ -1,6 +1,6 @@
 "use client";
 
-import JsonEditor from "@/components/JsonEditor";
+import DocumentDataEditor from "./DocumentDataEditor";
 import { useProjectsContext } from "@/context/ProjectsContext";
 import useCooldown from "@/hooks/useCooldown";
 import { createDocument, deleteDocument, saveDocument } from "@/utils/api";
@@ -23,16 +23,13 @@ function DocumentBox() {
 
   const [_, trigger] = useCooldown(3000);
 
-  // The editor's source text. This used to be handed to JsonEditor as a
-  // function, and the selection change was announced by flipping a fake 150ms
-  // "loading" flag purely so the editor would unmount and re-read it. JsonEditor
-  // now tracks its `jsonData` prop, so the plain derived string is enough.
-  const documentJson = useMemo(() => {
-    if (!selectedDocument) return "";
+  // Fields/JSON editor works on a copy without `_id`; the server owns the id
+  // and strips it from replace payloads anyway.
+  const documentData = useMemo(() => {
+    if (!selectedDocument) return {};
     const data = { ...selectedDocument };
     delete data._id;
-    if (Object.keys(data).length == 0) return "{\n\t\n}";
-    return JSON.stringify(data, null, 2);
+    return data;
   }, [selectedDocument]);
 
   const onSave = async (data) => {
@@ -43,12 +40,12 @@ function DocumentBox() {
       const result = await createDocument({
         projectCode: activeProject.code,
         collectionName: selectedCollection.name,
-        data: JSON.parse(data),
+        data,
       });
       const body = await result.json();
       if (result.ok && body._id) {
         toast("Document was created successfully", { type: "success" });
-        setSelectedDocument({ ...body, ...JSON.parse(data) });
+        setSelectedDocument({ ...body, ...data });
       } else {
         // Without this branch a rejected create looked exactly like a
         // successful one: nothing happened at all.
@@ -61,7 +58,7 @@ function DocumentBox() {
         projectCode: activeProject.code,
         collectionName: selectedCollection.name,
         docId: selectedDocument._id,
-        data: JSON.parse(data),
+        data,
       });
       const body = await result.json();
       if (body.message)
@@ -136,11 +133,7 @@ function DocumentBox() {
           )}
           {selectedDocument && (
             <div className="w-full">
-              <JsonEditor
-                height={"500px"}
-                jsonData={documentJson}
-                onSave={onSave}
-              />
+              <DocumentDataEditor data={documentData} onSave={onSave} />
             </div>
           )}
         </div>

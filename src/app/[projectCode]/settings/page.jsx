@@ -1,6 +1,7 @@
 import Tabs from "@/components/Tabs";
 import GeneralSettings from "./GeneralSettings";
 import ProjectCredentials from "./ProjectCredentials";
+import ProjectImportExport from "./ProjectImportExport";
 
 
 export default function SettingsTab() {
@@ -12,6 +13,10 @@ export default function SettingsTab() {
     {
       label: "Credentials",
       content: <ProjectCredentials />,
+    },
+    {
+      label: "Import / Export",
+      content: <ProjectImportExport />,
     },
   ];
 

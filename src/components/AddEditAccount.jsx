@@ -20,6 +20,13 @@ const VALIDATORS = {
     if (!isValidEmail(trimmed)) return "Email is not valid!";
     return "";
   },
+  roles: (value) => {
+    const roles = parseRoles(value);
+    if (roles.length > 20) return "At most 20 roles are allowed!";
+    if (roles.some((role) => role.length > 50))
+      return "Each role must be 50 characters or fewer.";
+    return "";
+  },
   password: (value, { isAdding }) => {
     // Only a new account must carry a password; editing one may leave it blank
     // to keep the existing password.
@@ -41,12 +48,24 @@ const VALIDATORS = {
   },
 };
 
+function parseRoles(value) {
+  return Array.from(
+    new Set(
+      String(value || "")
+        .split(",")
+        .map((role) => role.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
 // Submit focuses the first offender in the order the fields appear on screen.
-const FIELDS = ["name", "email", "password", "phone", "avatar"];
+const FIELDS = ["name", "email", "roles", "password", "phone", "avatar"];
 
 const EMPTY_ERRORS = {
   name: "",
   email: "",
+  roles: "",
   password: "",
   phone: "",
   avatar: "",
@@ -65,6 +84,7 @@ function AddEditAccount({
   const [values, setValues] = useState({
     name: user?.name || "",
     email: user?.email || "",
+    roles: Array.isArray(user?.roles) ? user.roles.join(", ") : "",
     password: "",
     phone: user?.phone || "",
     avatar: user?.avatar || "",
@@ -72,10 +92,12 @@ function AddEditAccount({
   const [errors, setErrors] = useState(EMPTY_ERRORS);
   const [formError, setFormError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [endSessions, setEndSessions] = useState(true);
 
   const refs = {
     name: useRef(null),
     email: useRef(null),
+    roles: useRef(null),
     password: useRef(null),
     phone: useRef(null),
     avatar: useRef(null),
@@ -127,6 +149,7 @@ function AddEditAccount({
     const email = values.email.trim();
     const phone = values.phone.trim();
     const avatar = values.avatar.trim();
+    const roles = parseRoles(values.roles);
     const password = values.password;
 
     setIsSaving(true);
@@ -134,7 +157,7 @@ function AddEditAccount({
       if (isAdding) {
         const result = await addAccountUser({
           projectCode: activeProject.code,
-          data: { name, email, password, avatar },
+          data: { name, email, password, avatar, roles },
         });
         if (!result.ok) return await failWith(result);
         toast("Account has been added successfully!");
@@ -146,7 +169,15 @@ function AddEditAccount({
         docId: user._id,
         // Password is optional when editing, and only sent when actually
         // retyped — it used to be collected and then silently dropped.
-        data: { name, email, phone, avatar, ...(password ? { password } : {}) },
+        data: {
+          name,
+          email,
+          phone,
+          avatar,
+          roles,
+          ...(password ? { password } : {}),
+          ...(isAdding ? {} : { revokeSessions: endSessions }),
+        },
       });
       if (!result.ok) return await failWith(result);
       toast("Account has been updated successfully!");
@@ -215,6 +246,25 @@ function AddEditAccount({
 
         <div className="mb-4">
           <label className="block text-sm font-medium mb-1">
+            Roles <span className="text-gray-400 text-xs">(comma separated, e.g. admin, user)</span>
+          </label>
+          <input
+            ref={refs.roles}
+            type="text"
+            value={values.roles}
+            onChange={handleChange("roles")}
+            onBlur={handleBlur("roles")}
+            aria-invalid={errors.roles ? "true" : undefined}
+            className={inputClasses("roles")}
+            placeholder="admin, user"
+          />
+          {errors.roles && (
+            <p className="text-red-500 text-sm mt-1">{errors.roles}</p>
+          )}
+        </div>
+
+        <div className="mb-4">
+          <label className="block text-sm font-medium mb-1">
             Password {isAdding && <span className="text-red-500">*</span>}
           </label>
           <input
@@ -229,6 +279,17 @@ function AddEditAccount({
           />
           {errors.password && (
             <p className="text-red-500 text-sm mt-1">{errors.password}</p>
+          )}
+          {!isAdding && (
+            <label className="mt-3 flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={endSessions}
+                onChange={(e) => setEndSessions(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>End this account&apos;s existing sessions after saving</span>
+            </label>
           )}
         </div>
         <div className="mb-4">

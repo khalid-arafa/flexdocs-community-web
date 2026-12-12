@@ -25,6 +25,7 @@ function SetPasswordModal({
   const [errors, setErrors] = useState({ password: "" });
   const [formError, setFormError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [endSessions, setEndSessions] = useState(true);
 
   const refs = { password: useRef(null) };
 
@@ -67,7 +68,7 @@ function SetPasswordModal({
       const result = await updateAccountData({
         projectCode: activeProject.code,
         docId: accountId,
-        data: { password: values.password },
+        data: { password: values.password, revokeSessions: endSessions },
       });
       if (!result.ok) {
         const body = await result.json().catch(() => null);
@@ -118,6 +119,15 @@ function SetPasswordModal({
           )}
         </div>
         {formError && <p className="text-red-500 text-sm">{formError}</p>}
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={endSessions}
+            onChange={(e) => setEndSessions(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+          />
+          <span>End the account&apos;s existing sessions after the change</span>
+        </label>
       </div>
       <div className="flex justify-end w-full">
         <div className="flex gap-2 mt-4">

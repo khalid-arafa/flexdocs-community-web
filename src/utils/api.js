@@ -99,6 +99,17 @@ async function put({ url, body }) {
   return withAuthHandling(result);
 }
 
+// Multipart requests must NOT set Content-Type: the browser adds the boundary.
+async function postForm({ url, formData }) {
+  const result = await fetch(url, {
+    method: "POST",
+    headers: getAuthHeaders(getCsrfHeader()),
+    credentials: "include",
+    body: formData,
+  });
+  return withAuthHandling(result);
+}
+
 // user data
 export const getUserData = async () => {
   const result = await get(`${API_URL}/me`);
@@ -189,6 +200,31 @@ export const updateProjectByCode = async ({ code, data }) => {
 export const checkCodeValidity = async ({ code }) => {
   const result = await get(`${API_URL}/my/projects/check-code/${encodeURIComponent(code)}`);
   return result;
+};
+
+// project import / export
+export const exportProject = async ({ code }) => {
+  return await get(`${API_URL}/my/projects/${encodeURIComponent(code)}/export`);
+};
+
+export const importNewProject = async ({ file, code, name, description, onConflict }) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (code) formData.append("code", code);
+  if (name) formData.append("name", name);
+  if (description) formData.append("description", description);
+  if (onConflict) formData.append("onConflict", onConflict);
+  return await postForm({ url: `${API_URL}/my/projects/import`, formData });
+};
+
+export const importExistingProject = async ({ code, file, onConflict }) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (onConflict) formData.append("onConflict", onConflict);
+  return await postForm({
+    url: `${API_URL}/my/projects/${encodeURIComponent(code)}/import`,
+    formData,
+  });
 };
 
 // creds
@@ -425,6 +461,43 @@ export const deleteCollection = async ({ projectCode, collectionName }) => {
     url: `${API_URL}/projects/${encodeURIComponent(projectCode)}/db/${encodeURIComponent(collectionName)}`,
   });
   return result;
+};
+
+// collection import / export
+export const exportCollection = async ({
+  projectCode,
+  collectionName,
+  format = "ndjson",
+  query = {},
+  sort = {},
+  select,
+}) => {
+  const result = await post({
+    url: `${API_URL}/projects/${encodeURIComponent(projectCode)}/db/${encodeURIComponent(collectionName)}/export`,
+    body: { format, query, sort, select },
+  });
+  return result;
+};
+
+export const importCollection = async ({
+  projectCode,
+  collectionName,
+  file,
+  format,
+  mode = "insert",
+  onConflict = "skip",
+  keyFields = [],
+}) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (format) formData.append("format", format);
+  formData.append("mode", mode);
+  formData.append("onConflict", onConflict);
+  if (keyFields.length > 0) formData.append("keyFields", JSON.stringify(keyFields));
+  return await postForm({
+    url: `${API_URL}/projects/${encodeURIComponent(projectCode)}/db/${encodeURIComponent(collectionName)}/import`,
+    formData,
+  });
 };
 
 export const getDocumentById = async ({

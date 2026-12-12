@@ -22,6 +22,7 @@ import AddEditAccount from "../../../components/AddEditAccount";
 import { showDialog } from "@/components/CustomDialog";
 import { formatDate } from "@/utils/datetime";
 import SetPasswordModal from "../../../components/SetPasswordModal";
+import DeactivateAccountDialog from "@/components/DeactivateAccountDialog";
 import { deleteAccount, updateAccountData } from "@/utils/api";
 import { toast } from "react-toastify";
 import { getSocket } from "@/utils/socket";
@@ -175,22 +176,22 @@ const Content = () => {
       result.unshift({
         label: "Deactivate",
         icon: <Pause size={18} color="#000" />,
-        onClick: async () => {
-          const result = await updateAccountData({
-            projectCode: activeProject.code,
-            docId: account.uid,
-            data: { isActive: false },
+        onClick: () => {
+          showDialog({
+            content: DeactivateAccountDialog,
+            params: {
+              activeProject,
+              account,
+              toast,
+              onDeactivated: () => {
+                setAccounts((prev) =>
+                  prev.map((a) =>
+                    a.uid === account.uid ? { ...a, isActive: false } : a
+                  )
+                );
+              },
+            },
           });
-          const body = await result.json();
-          if (result.ok) {
-            setAccounts((prev) =>
-              prev.map((a) =>
-                a.uid === account.uid ? { ...a, isActive: false } : a
-              )
-            );
-            return;
-          }
-          return toast(body.message);
         },
       });
     } else {
