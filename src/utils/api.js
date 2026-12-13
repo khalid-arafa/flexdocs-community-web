@@ -138,6 +138,60 @@ export const deleteSystemUserById = async (id) => {
   });
   return result;
 };
+
+// System admins (multi-admin)
+export const getSystemAdmins = async ({ page = 1, limit = 50 } = {}) => {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  return get(`${API_URL}/admin/accounts?${params.toString()}`);
+};
+
+export const createSystemAdmin = async (data) =>
+  post({ url: `${API_URL}/admin/accounts`, body: data });
+
+export const updateSystemAdmin = async (id, data) =>
+  put({
+    url: `${API_URL}/admin/accounts/${encodeURIComponent(id)}`,
+    body: data,
+  });
+
+export const deleteSystemAdmin = async (id) =>
+  del({ url: `${API_URL}/admin/accounts/${encodeURIComponent(id)}` });
+
+// Per-admin API tokens. The /admin form lets a full admin manage another
+// admin's tokens; the /me form is the owner's own list.
+export const getAdminApiTokens = async (adminId) =>
+  get(`${API_URL}/admin/accounts/${encodeURIComponent(adminId)}/tokens`);
+
+export const createAdminApiToken = async (adminId, data) =>
+  post({
+    url: `${API_URL}/admin/accounts/${encodeURIComponent(adminId)}/tokens`,
+    body: data,
+  });
+
+export const updateAdminApiToken = async (adminId, tokenId, data) =>
+  put({
+    url: `${API_URL}/admin/accounts/${encodeURIComponent(adminId)}/tokens/${encodeURIComponent(tokenId)}`,
+    body: data,
+  });
+
+export const deleteAdminApiToken = async (adminId, tokenId) =>
+  del({
+    url: `${API_URL}/admin/accounts/${encodeURIComponent(adminId)}/tokens/${encodeURIComponent(tokenId)}`,
+  });
+
+export const getMyApiTokens = async () => get(`${API_URL}/me/tokens`);
+
+export const createMyApiToken = async (data) =>
+  post({ url: `${API_URL}/me/tokens`, body: data });
+
+export const updateMyApiToken = async (tokenId, data) =>
+  put({ url: `${API_URL}/me/tokens/${encodeURIComponent(tokenId)}`, body: data });
+
+export const deleteMyApiToken = async (tokenId) =>
+  del({ url: `${API_URL}/me/tokens/${encodeURIComponent(tokenId)}` });
 export const getAllProjects = async ({ query, page = 1, ipp = 40 }) => {
   const result = await post({
     url: `${API_URL}/admin/projects`,

@@ -117,3 +117,28 @@ describe("DocumentDataEditor", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 });
+
+describe("DocumentDataEditor JSON fields", () => {
+  it("shows a per-field error for invalid object JSON and blocks save", () => {
+    const onSave = vi.fn();
+    render(<DocumentDataEditor data={{}} onSave={onSave} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /add field/i }));
+    fireEvent.change(screen.getByPlaceholderText("field name"), {
+      target: { value: "config" },
+    });
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "object" },
+    });
+
+    const jsonField = screen.getByPlaceholderText("{}");
+    fireEvent.change(jsonField, { target: { value: "{bad" } });
+    fireEvent.blur(jsonField);
+
+    expect(screen.getByText(/"config" is not valid JSON/)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+
+    fireEvent.click(saveButton());
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});

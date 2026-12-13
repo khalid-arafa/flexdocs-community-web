@@ -104,5 +104,8 @@ describe("project layout load failures", () => {
     await renderLayout();
 
     expect(screen.getByText("content")).toBeTruthy();
+    // The active project is shown above the page title so the operator always
+    // knows which project they are editing.
+    expect(screen.getByText("Proj")).toBeTruthy();
   });
 });

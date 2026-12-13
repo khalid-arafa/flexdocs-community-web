@@ -241,3 +241,59 @@ describe("AuthRulesTab load failure", () => {
     ).toBe(true);
   });
 });
+
+describe("accounts list fields", () => {
+  afterEach(() => {
+    authValue.accounts = [];
+    authValue.accountsTotalCount = 0;
+    authValue.loadingAccounts = false;
+    cleanup();
+  });
+
+  it("shows roles, status, verification and last login", () => {
+    authValue.accounts = [
+      {
+        uid: "user-1",
+        name: "Ada",
+        email: "ada@example.com",
+        roles: ["admin", "editor"],
+        isActive: true,
+        emailVerified: true,
+        lastLoginAt: null,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    authValue.accountsTotalCount = 1;
+
+    render(<AuthenticationTab />);
+
+    expect(screen.getByText("admin")).toBeTruthy();
+    expect(screen.getByText("editor")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText("Email verified")).toBeTruthy();
+    // lastLoginAt is null -> "Never", never the 1970 epoch.
+    expect(screen.getByText(/Last login: Never/)).toBeTruthy();
+  });
+
+  it("renders no roles and inactive status safely", () => {
+    authValue.accounts = [
+      {
+        uid: "user-2",
+        name: "Legacy",
+        email: "legacy@example.com",
+        roles: undefined,
+        isActive: false,
+        emailVerified: false,
+        lastLoginAt: null,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    authValue.accountsTotalCount = 1;
+
+    render(<AuthenticationTab />);
+
+    expect(screen.getByText("No roles")).toBeTruthy();
+    expect(screen.getByText("Inactive")).toBeTruthy();
+    expect(screen.getByText("Email unverified")).toBeTruthy();
+  });
+});

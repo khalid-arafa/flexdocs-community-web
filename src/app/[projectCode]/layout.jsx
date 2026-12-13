@@ -149,8 +149,16 @@ const LayoutContent = ({ children }) => {
       <div className="flex flex-col">
         <header className="bg-white shadow-sm">
           <div className="flex justify-between items-center px-6 py-4">
-            <div className={`${sidebarClosed ? "pl-8 md:pl-0" : ""}`}>
-              <h1 className={`text-xl font-semibold capitalize text-gray-800`}>
+            <div
+              className={`${sidebarClosed ? "pl-8 md:pl-0" : ""} min-w-0`}
+            >
+              <p className="text-xs font-medium uppercase tracking-wide text-gray-400 truncate">
+                {activeProject.name || activeProject.code}
+                <span className="ml-2 normal-case text-gray-400/80">
+                  {activeProject.code}
+                </span>
+              </p>
+              <h1 className={`text-xl font-semibold capitalize text-gray-800 truncate`}>
                 {title}
               </h1>
             </div>

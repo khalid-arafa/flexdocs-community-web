@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import Button from "@/components/Button";
+import { parseJsonText } from "@/utils/json";
 
 const TYPE_OPTIONS = [
   { value: "string", label: "String" },
@@ -120,6 +121,25 @@ function rowValue(row) {
   }
 }
 
+// Object/array field values are JSON text. Validate them separately so the
+// user gets a specific, per-field message before the document is submitted.
+function rowValueJsonError(row) {
+  if (row.type !== "object" && row.type !== "array") return "";
+  const label = row.key || "value";
+  const parsed = parseJsonText(row.value);
+  if (!parsed.ok) return `"${label}" is not valid JSON: ${parsed.error}`;
+  if (row.type === "array" && !Array.isArray(parsed.value))
+    return `"${label}" must be an array`;
+  if (
+    row.type === "object" &&
+    (parsed.value === null ||
+      Array.isArray(parsed.value) ||
+      typeof parsed.value !== "object")
+  )
+    return `"${label}" must be an object`;
+  return "";
+}
+
 function rowsToObject(rows) {
   const out = {};
   for (const row of rows) {
@@ -148,11 +168,13 @@ export default function DocumentDataEditor({ data, onSave, onCancel }) {
   const [jsonText, setJsonText] = useState(sourceKey);
   const [activeTab, setActiveTab] = useState("fields");
   const [error, setError] = useState("");
+  const [rowErrors, setRowErrors] = useState({});
 
   useEffect(() => {
     setRows(rowsFromData(data || {}));
     setJsonText(sourceKey);
     setError("");
+    setRowErrors({});
     setActiveTab("fields");
   }, [sourceKey]);
 
@@ -166,9 +188,37 @@ export default function DocumentDataEditor({ data, onSave, onCancel }) {
     }
   };
 
+  const validateRow = (row) => {
+    const message = rowValueJsonError(row);
+    setRowErrors((prev) => ({ ...prev, [row.id]: message }));
+    return !message;
+  };
+
+  const validateRows = (nextRows) => {
+    const nextErrors = {};
+    for (const row of nextRows) {
+      const message = rowValueJsonError(row);
+      if (message) nextErrors[row.id] = message;
+    }
+    setRowErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
   const updateRow = (id, patch) => {
     const next = rows.map((row) => (row.id === id ? { ...row, ...patch } : row));
     syncFromRows(next);
+    // Only re-check a row whose error is already visible, so typing does not
+    // turn into a wall of red while the value is still incomplete.
+    if (
+      patch.type !== undefined ||
+      Object.prototype.hasOwnProperty.call(rowErrors, id)
+    ) {
+      const updated = next.find((row) => row.id === id);
+      setRowErrors((prev) => ({
+        ...prev,
+        [id]: updated ? rowValueJsonError(updated) : "",
+      }));
+    }
   };
 
   const addRow = () => {
@@ -180,34 +230,44 @@ export default function DocumentDataEditor({ data, onSave, onCancel }) {
 
   const removeRow = (id) => {
     syncFromRows(rows.filter((row) => row.id !== id));
+    setRowErrors((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, id)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   };
 
   const handleJsonChange = (text) => {
     setJsonText(text);
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed === null || Array.isArray(parsed) || typeof parsed !== "object") {
-        throw new Error("Document data must be a JSON object");
-      }
-      setRows(rowsFromData(parsed));
-      setError("");
-    } catch (parseError) {
-      setError(parseError.message);
+    const parsed = parseJsonText(text);
+    if (!parsed.ok) {
+      setError(parsed.error);
+      return;
     }
+    if (parsed.value === null || Array.isArray(parsed.value) || typeof parsed.value !== "object") {
+      setError("Document data must be a JSON object");
+      return;
+    }
+    setRows(rowsFromData(parsed.value));
+    setRowErrors({});
+    setError("");
   };
 
   const switchTab = (tab) => {
     if (tab === "fields" && activeTab === "json") {
-      try {
-        const parsed = JSON.parse(jsonText);
-        if (parsed === null || Array.isArray(parsed) || typeof parsed !== "object")
-          throw new Error("Document data must be a JSON object");
-        setRows(rowsFromData(parsed));
-        setError("");
-      } catch (parseError) {
-        setError(parseError.message);
+      const parsed = parseJsonText(jsonText);
+      if (!parsed.ok) {
+        setError(parsed.error);
         return;
       }
+      if (parsed.value === null || Array.isArray(parsed.value) || typeof parsed.value !== "object") {
+        setError("Document data must be a JSON object");
+        return;
+      }
+      setRows(rowsFromData(parsed.value));
+      setRowErrors({});
+      setError("");
     }
     if (tab === "json" && activeTab === "fields") {
       try {
@@ -222,15 +282,27 @@ export default function DocumentDataEditor({ data, onSave, onCancel }) {
   };
 
   const handleSave = () => {
-    try {
-      let payload;
-      if (activeTab === "json") {
-        payload = JSON.parse(jsonText);
-        if (payload === null || Array.isArray(payload) || typeof payload !== "object")
-          throw new Error("Document data must be a JSON object");
-      } else {
-        payload = rowsToObject(rows);
+    if (activeTab === "json") {
+      const parsed = parseJsonText(jsonText);
+      if (!parsed.ok) {
+        setError(parsed.error);
+        return;
       }
+      if (parsed.value === null || Array.isArray(parsed.value) || typeof parsed.value !== "object") {
+        setError("Document data must be a JSON object");
+        return;
+      }
+      setError("");
+      onSave?.(parsed.value);
+      return;
+    }
+
+    if (!validateRows(rows)) {
+      setError("Fix the highlighted JSON fields before saving.");
+      return;
+    }
+    try {
+      const payload = rowsToObject(rows);
       setError("");
       onSave?.(payload);
     } catch (saveError) {
@@ -302,13 +374,24 @@ export default function DocumentDataEditor({ data, onSave, onCancel }) {
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-400 bg-gray-50"
                 />
               ) : row.type === "object" || row.type === "array" ? (
-                <textarea
-                  value={row.value}
-                  onChange={(e) => updateRow(row.id, { value: e.target.value })}
-                  rows={3}
-                  placeholder={row.type === "array" ? "[]" : "{}"}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono text-black"
-                />
+                <div>
+                  <textarea
+                    value={row.value}
+                    onChange={(e) => updateRow(row.id, { value: e.target.value })}
+                    onBlur={() => validateRow(row)}
+                    rows={3}
+                    placeholder={row.type === "array" ? "[]" : "{}"}
+                    aria-invalid={rowErrors[row.id] ? "true" : undefined}
+                    className={`w-full px-3 py-2 border rounded-lg text-xs font-mono text-black ${
+                      rowErrors[row.id] ? "border-red-500" : "border-gray-300"
+                    }`}
+                  />
+                  {rowErrors[row.id] && (
+                    <p className="text-red-500 text-xs mt-1 break-words">
+                      {rowErrors[row.id]}
+                    </p>
+                  )}
+                </div>
               ) : (
                 <input
                   value={row.value}
@@ -364,7 +447,11 @@ export default function DocumentDataEditor({ data, onSave, onCancel }) {
             Cancel
           </Button>
         )}
-        <Button onClick={handleSave} disabled={Boolean(error)} className="max-w-37.5">
+        <Button
+          onClick={handleSave}
+          disabled={Boolean(error) || Object.values(rowErrors).some(Boolean)}
+          className="max-w-37.5"
+        >
           Save
         </Button>
       </div>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import Button from "./Button";
+import { parseJsonText } from "@/utils/json";
 
 const CodeEditor = dynamic(
   () => import("@uiw/react-textarea-code-editor").then((mod) => mod.default),
@@ -13,8 +14,7 @@ const CodeEditor = dynamic(
 // the Rules tabs render the editor immediately and fill `rules` in only once the
 // fetch resolves, and DocumentBox re-points it at a different document without
 // unmounting. `useState(jsonData)` read the prop exactly once, so any value that
-// arrived after mount was silently ignored (DocumentBox papered over this with a
-// fake 150ms "loading" flag that forced a remount).
+// arrived after mount was silently ignored.
 //
 // So the source is tracked: local typing owns `value`, but whenever the incoming
 // prop CHANGES the editor re-seeds from it. Comparing against the last prop we
@@ -23,46 +23,63 @@ const CodeEditor = dynamic(
 function JsonEditor({ jsonData, onSave, onCancel, height = "400px", backgroundColor = "#f5f5f5", className}) {
   const source = typeof jsonData === "string" ? jsonData : "";
   const [value, setValue] = useState(source);
-  const [isValid, setIsValid] = useState(true);
+  const [error, setError] = useState("");
+  const [touched, setTouched] = useState(false);
   const lastSourceRef = useRef(source);
 
   useEffect(() => {
     if (source === lastSourceRef.current) return;
     lastSourceRef.current = source;
     setValue(source);
-    setIsValid(true);
+    setError("");
+    setTouched(false);
   }, [source]);
 
   // "Changed" is derived, never stored — that is what makes Revert correct:
   // it simply puts the source text back, and the button disappears because the
-  // two are equal again. (It used to call `setValue(jsonData)`; that only ever
-  // worked because DocumentBox passed a *function*, which React happened to
-  // treat as a state updater.)
+  // two are equal again.
   const isChanged = value !== source;
 
   const handleEditorChange = (evn) => {
-    setValue(evn.target.value);
-    if (!isValid) setIsValid(true);
+    const next = evn.target.value;
+    setValue(next);
+    setTouched(true);
+    // Clear a shown error as soon as the text parses again, without waiting
+    // for another blur/submit. Do not introduce new errors while typing.
+    if (error) {
+      const parsed = parseJsonText(next);
+      if (parsed.ok) setError("");
+    }
+  };
+
+  const validate = () => {
+    const parsed = parseJsonText(value);
+    setError(parsed.ok ? "" : parsed.error);
+    return parsed.ok;
+  };
+
+  const handleBlur = () => {
+    if (!touched) return;
+    validate();
   };
 
   const handleRevert = () => {
     setValue(source);
-    setIsValid(true);
+    setError("");
+    setTouched(false);
   };
 
   const handleSave = useCallback(() => {
     if (!onSave) return;
-    // JSON.parse is the single source of truth for validity. (It already
-    // rejects trailing commas and unquoted keys, so no extra regex checks are
-    // needed — those produced false "invalid" errors whenever a perfectly valid
-    // string value happened to contain characters like `{ key:` or `, }`.)
-    try {
-      JSON.parse(value);
-    } catch {
-      setIsValid(false);
+    // JSON.parse is the single source of truth for validity. The panel shows
+    // the specific parser message (with line/column where the engine reports
+    // it) instead of a generic failure.
+    const parsed = parseJsonText(value);
+    if (!parsed.ok) {
+      setError(parsed.error);
       return;
     }
-    setIsValid(true);
+    setError("");
     onSave(value);
   }, [onSave, value]);
 
@@ -86,6 +103,7 @@ function JsonEditor({ jsonData, onSave, onCancel, height = "400px", backgroundCo
           language="json"
           placeholder="Enter JSON here"
           onChange={handleEditorChange}
+          onBlur={handleBlur}
           padding={15}
           data-color-mode="light"
           style={{
@@ -98,9 +116,10 @@ function JsonEditor({ jsonData, onSave, onCancel, height = "400px", backgroundCo
         />
       </div>
 
-      {!isValid && (
-        <div className="bg-red-100 border border-red-300 text-red-700 px-4 py-2 rounded-md mt-2">
-          JSON value is not valid!
+      {error && (
+        <div className="w-full bg-red-100 border border-red-300 text-red-700 px-4 py-2 rounded-md mt-2 text-sm">
+          <p className="font-medium">JSON value is not valid!</p>
+          <p className="break-words">{error}</p>
         </div>
       )}
 
@@ -121,7 +140,7 @@ function JsonEditor({ jsonData, onSave, onCancel, height = "400px", backgroundCo
         )}
         <Button
           onClick={handleSave}
-          disabled={!isValid}
+          disabled={Boolean(error)}
           className={`max-w-37.5`}
         >
           Save

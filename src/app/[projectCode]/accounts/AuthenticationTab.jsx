@@ -84,6 +84,61 @@ const AccountAvatar = ({ user }) => {
   );
 };
 
+const RolePills = ({ roles }) => {
+  const list = Array.isArray(roles) ? roles.filter(Boolean) : [];
+  if (list.length === 0) {
+    return <span className="text-gray-400">No roles</span>;
+  }
+  return (
+    <span className="flex flex-wrap gap-1">
+      {list.map((role) => (
+        <span
+          key={role}
+          className="px-2 py-0.5 rounded-full bg-brand/10 text-brand font-medium"
+        >
+          {role}
+        </span>
+      ))}
+    </span>
+  );
+};
+
+const StatusBadge = ({ isActive }) => {
+  const active = isActive !== false;
+  return (
+    <span
+      className={`px-2 py-0.5 rounded-full font-medium ${
+        active
+          ? "bg-green-100 text-green-700"
+          : "bg-red-100 text-red-700"
+      }`}
+    >
+      {active ? "Active" : "Inactive"}
+    </span>
+  );
+};
+
+const VerifiedBadge = ({ verified }) => (
+  <span
+    className={`px-2 py-0.5 rounded-full font-medium ${
+      verified
+        ? "bg-blue-100 text-blue-700"
+        : "bg-gray-100 text-gray-600"
+    }`}
+  >
+    {verified ? "Email verified" : "Email unverified"}
+  </span>
+);
+
+// Explicit guard: formatDate(null) would render the 1970 epoch as a huge
+// relative age instead of "Never".
+const formatLastLogin = (value) => {
+  if (value === null || value === undefined || value === "") return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Never";
+  return formatDate(value);
+};
+
 function AuthenticationTab() {
   const tabs = [
     { label: "Accounts", content: <Content /> },
@@ -172,7 +227,7 @@ const Content = () => {
         },
       },
     ];
-    if (account.isActive) {
+    if (account.isActive !== false) {
       result.unshift({
         label: "Deactivate",
         icon: <Pause size={18} color="#000" />,
@@ -299,8 +354,7 @@ const Content = () => {
           <div className="hidden md:flex bg-gray-100 text-gray-400 text-left text-sm font-normal px-4 py-2 items-center gap-4">
             <div className="flex-1 min-w-0">Name</div>
             <div className="flex-1 min-w-0">Email</div>
-            <div className="hidden lg:block flex-1 min-w-0">UID</div>
-            <div className="hidden lg:block flex-1 min-w-0">Created At</div>
+            <div className="hidden lg:block flex-1 min-w-0">Last Login</div>
             <div className="shrink-0 w-10.5 text-center">Options</div>
           </div>
 
@@ -315,7 +369,7 @@ const Content = () => {
                 <div className="flex flex-row gap-4 font-bold items-center min-w-0 flex-1">
                   <div
                     className={`h-10 w-10 relative rounded-full shrink-0 ${
-                      user.isActive ? "" : "border-3 border-red-500"
+                      user.isActive !== false ? "" : "border-3 border-red-500"
                     }`}
                   >
                     <AccountAvatar user={user} />
@@ -328,14 +382,9 @@ const Content = () => {
                   {user.email}
                 </div>
 
-                {/* UID - hidden on small screens */}
-                <div className="hidden lg:block text-gray-700 flex-1 min-w-0 truncate">
-                  {user.uid}
-                </div>
-
-                {/* Created At - hidden on small screens */}
+                {/* Last login - hidden on small screens; shown below on mobile */}
                 <div className="hidden lg:block text-gray-700 flex-1 min-w-0">
-                  {formatDate(user.createdAt)}
+                  {formatLastLogin(user.lastLoginAt)}
                 </div>
 
                 {/* Options */}
@@ -351,11 +400,19 @@ const Content = () => {
                 </div>
               </div>
 
-              {/* Mobile-only details */}
-              <div className="md:hidden mt-3 space-y-2 text-sm pl-14">
-                <div className="text-blue-600">{user.email}</div>
-                <div className="text-gray-700">UID: {user.uid}</div>
-                <div className="text-gray-700">{formatDate(user.createdAt)}</div>
+              {/* Secondary details: roles, status, verification, ids, dates.
+                  Kept on one wrapping row so the table does not need eight
+                  columns on narrow screens. */}
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 pl-14">
+                <RolePills roles={user.roles} />
+                <StatusBadge isActive={user.isActive} />
+                <VerifiedBadge verified={!!user.emailVerified} />
+                <span className="md:hidden text-blue-600">{user.email}</span>
+                <span>UID: {user.uid}</span>
+                <span>Created: {formatDate(user.createdAt)}</span>
+                <span className="lg:hidden">
+                  Last login: {formatLastLogin(user.lastLoginAt)}
+                </span>
               </div>
             </div>
           ))}
